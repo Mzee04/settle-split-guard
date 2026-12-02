@@ -12,8 +12,9 @@ export type CombinedVerdict = {
 };
 
 export type CombineOptions = {
+  /** Regex-detected hard-fact claims. Annotation only: they never move the verdict by themselves. */
   unsupportedClaims?: UnsupportedClaim[];
-  /** Fairness, an unresolved dispute, or a destination note that is not a hard fact. */
+  /** Structured: fairness items, an unresolved dispute, or any destination note in the opinion. */
   servHasNonHardConcern?: boolean;
   policyHasHardFailure?: boolean;
 };
@@ -22,8 +23,8 @@ export type CombineOptions = {
  * The final verdict is the more cautious of SERV and the deterministic policy.
  * SERV cannot overrule a failed hard rule, and a destination warning holds the
  * group at WAIT even if the model says SETTLE.
- * An unsupported network, address, or math claim does not raise the verdict.
- * Fairness and disputes can still hold it at WAIT.
+ * A SERV REJECT with no hard failure behind it is unsupported (structurally, not by regex):
+ * it is capped at WAIT when the opinion carries a structured concern, else at the policy verdict.
  */
 export function combineVerdicts(
   policyVerdict: Verdict,
@@ -34,10 +35,9 @@ export function combineVerdicts(
   options: CombineOptions = {},
 ): CombinedVerdict {
   const unsupported = options.unsupportedClaims ?? [];
-  const effectiveServ = servVerdictAfterUnsupportedClaims(
+  const effectiveServ = structuredServVerdict(
     servVerdict,
     policyVerdict,
-    unsupported.length > 0,
     options.servHasNonHardConcern === true,
     options.policyHasHardFailure === true,
   );
@@ -51,7 +51,7 @@ export function combineVerdicts(
   if (blocked) confidencePercent = Math.min(confidencePercent, 55);
   const claimList = unsupported.map((claim) => claim.fact).join(", ");
   const disagreementReason = blocked
-    ? `SERV said ${servVerdict}, citing ${claimList || "a hard fact"} the deterministic checks do not support. That claim is unsupported by policy and does not raise the verdict. The policy said ${policyVerdict}. The final verdict is ${finalVerdict}.`
+    ? `SERV said ${servVerdict}, but no deterministic hard rule failed, so a REJECT is unsupported by policy and does not raise the verdict${claimList ? ` (it cited ${claimList})` : ""}. The policy said ${policyVerdict}. The final verdict is ${finalVerdict}.`
     : disagreement
       ? `SERV said ${servVerdict}. The deterministic policy said ${policyVerdict}. The final verdict is ${finalVerdict}, the more cautious of the two. A model cannot overrule a failed hard rule.`
       : null;
@@ -60,20 +60,32 @@ export function combineVerdicts(
 }
 
 /**
- * Drop a stricter SERV verdict when it rests on a network, address, or math
- * claim the policy does not support. Other concerns can still reach WAIT.
+ * Structured check of a SERV verdict. REJECT is reserved for hard failures, which only the
+ * deterministic policy decides. Without one, REJECT drops to WAIT (if the opinion carries a
+ * structured fairness, dispute or destination concern) or to the policy verdict.
+ * SETTLE and WAIT are never lowered here: lowering caution on the strength of a text pattern is
+ * exactly what this replaces.
  */
-export function servVerdictAfterUnsupportedClaims(
+export function structuredServVerdict(
   servVerdict: Verdict,
   policyVerdict: Verdict,
-  hasUnsupportedClaim: boolean,
   servHasNonHardConcern: boolean,
   policyHasHardFailure: boolean,
 ): Verdict {
-  if (!hasUnsupportedClaim || policyHasHardFailure) return servVerdict;
-  if (RANK[servVerdict] <= RANK[policyVerdict]) return servVerdict;
+  if (servVerdict !== "REJECT" || policyHasHardFailure) return servVerdict;
   const cap: Verdict = servHasNonHardConcern ? "WAIT" : policyVerdict;
-  return RANK[servVerdict] > RANK[cap] ? cap : servVerdict;
+  return RANK[cap] < RANK.REJECT ? cap : servVerdict;
+}
+
+/** @deprecated Kept for callers of the old name. The regex flag no longer matters. */
+export function servVerdictAfterUnsupportedClaims(
+  servVerdict: Verdict,
+  policyVerdict: Verdict,
+  _hasUnsupportedClaim: boolean,
+  servHasNonHardConcern: boolean,
+  policyHasHardFailure: boolean,
+): Verdict {
+  return structuredServVerdict(servVerdict, policyVerdict, servHasNonHardConcern, policyHasHardFailure);
 }
 
 export function handoffAllowed(record: Pick<AuditRecord, "finalVerdict" | "humanOverride">): boolean {

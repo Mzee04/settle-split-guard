@@ -62,6 +62,8 @@ export function normalizeInput(input: ReviewInput): ReviewInput {
           toId: leg.toId,
           usdCents: leg.usdCents,
           demo: Boolean(leg.demo),
+          // The txid is evidence: a leg with one and a leg without one are different reviews.
+          txid: leg.txid ?? null,
         }))
         .sort((a, b) => compareText(a.id, b.id)),
     },

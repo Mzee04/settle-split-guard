@@ -8,7 +8,12 @@ export type GraphCall = {
   usage: { promptTokens: number | null; completionTokens: number | null; totalTokens: number | null } | null;
 };
 
-export type GraphRunner = (graphId: string, input: unknown) => Promise<GraphCall>;
+export type GraphRunOptions = {
+  /** Aborts the HTTP request (pipeline deadline or per-call timeout). */
+  signal?: AbortSignal;
+};
+
+export type GraphRunner = (graphId: string, input: unknown, options?: GraphRunOptions) => Promise<GraphCall>;
 
 /** Graph ids from the SERV console look like `gr_…`. */
 export function isGraphId(value: string | undefined | null): value is string {
@@ -20,13 +25,15 @@ export function isGraphId(value: string | undefined | null): value is string {
  * in `instructions`. Graphs do not stream. The run is recorded step by step in the console.
  */
 export function servGraphRunner(apiKey: string, timeoutMs = 120_000): GraphRunner {
-  const client = new OpenAI({ baseURL: SERV_BASE_URL, apiKey });
-  return async (graphId, input) => {
+  // The SDK's own retries are off: the pipeline owns retries so every attempt is counted.
+  const client = new OpenAI({ baseURL: SERV_BASE_URL, apiKey, maxRetries: 0 });
+  return async (graphId, input, options) => {
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = options?.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
     const { data, response } = await client.responses
-      .create({ model: graphId, instructions: JSON.stringify(input) }, { signal: AbortSignal.timeout(timeoutMs) })
+      .create({ model: graphId, instructions: JSON.stringify(input) }, { signal })
       .withResponse();
     const text = data.output_text ?? "";
-    if (!text.trim()) throw new Error("SERV returned an empty verdict.");
     return {
       text,
       responseId: data.id ?? null,

@@ -1,4 +1,5 @@
-import type { Group } from "./ledger";
+import { settledLegErrors } from "./history";
+import type { Group, SettledLeg } from "./ledger";
 import type { SplitMode } from "./split";
 import type { NetworkId } from "./types";
 
@@ -111,24 +112,38 @@ function parseGroup(value: unknown): { ok: true; group: Group } | { ok: false; e
       createdAt: typeof item.createdAt === "string" ? item.createdAt : undefined,
     });
   }
-  const settled = Array.isArray(row.settled)
-    ? row.settled.flatMap((leg) => {
-        if (!leg || typeof leg !== "object") return [];
-        const item = leg as Record<string, unknown>;
-        if (typeof item.id !== "string" || typeof item.fromId !== "string" || typeof item.toId !== "string") return [];
-        if (typeof item.usdCents !== "number") return [];
-        return [
-          {
-            id: item.id,
-            fromId: item.fromId,
-            toId: item.toId,
-            usdCents: item.usdCents,
-            demo: Boolean(item.demo),
-            txid: typeof item.txid === "string" ? item.txid : null,
-          },
-        ];
-      })
-    : [];
+  if (row.settled !== undefined && row.settled !== null && !Array.isArray(row.settled)) {
+    return { ok: false, error: `${row.name} has a settled field that is not a list.` };
+  }
+  const settled: SettledLeg[] = [];
+  for (const leg of (row.settled as unknown[] | undefined) ?? []) {
+    if (!leg || typeof leg !== "object") return { ok: false, error: `${row.name} has a settlement entry that is not an object.` };
+    const item = leg as Record<string, unknown>;
+    if (typeof item.id !== "string" || typeof item.fromId !== "string" || typeof item.toId !== "string") {
+      return { ok: false, error: `${row.name} has a settlement without an id, fromId, or toId.` };
+    }
+    if (typeof item.usdCents !== "number") return { ok: false, error: `Settlement ${item.id} needs usdCents as a number.` };
+    if (item.txid !== undefined && item.txid !== null && typeof item.txid !== "string") {
+      return { ok: false, error: `Settlement ${item.id} has a txid that is not a string.` };
+    }
+    settled.push({
+      id: item.id,
+      fromId: item.fromId,
+      toId: item.toId,
+      usdCents: item.usdCents,
+      demo: Boolean(item.demo),
+      txid: typeof item.txid === "string" && item.txid.trim() ? item.txid.trim() : null,
+      ...(typeof item.asset === "string" ? { asset: item.asset } : {}),
+      ...(typeof item.network === "string" ? { network: item.network } : {}),
+      ...(typeof item.memo === "string" ? { memo: item.memo } : {}),
+      ...(typeof item.createdAt === "string" ? { createdAt: item.createdAt } : {}),
+    });
+  }
+  // Silently dropping a bad leg would change everyone's balance. Refuse the import instead.
+  const historyErrors = settledLegErrors({ members, settled });
+  if (historyErrors.length > 0) {
+    return { ok: false, error: `${row.name}: ${historyErrors.slice(0, 3).join(" ")}` };
+  }
   return {
     ok: true,
     group: {

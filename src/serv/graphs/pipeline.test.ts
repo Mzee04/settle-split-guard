@@ -112,7 +112,7 @@ describe("local triage (mirror of graph 1 script + decision steps)", () => {
 
   it("rejects malformed triage output", () => {
     expect(() => parseTriage("hello")).toThrow(/did not return JSON/);
-    expect(() => parseTriage(JSON.stringify({ riskTier: "LOW", route: "FAST_PATH" }))).toThrow(/riskTier/);
+    expect(() => parseTriage(JSON.stringify({ riskTier: "LOW", route: "FAST_PATH" }))).toThrow(/schema validation/);
   });
 });
 
@@ -198,7 +198,9 @@ describe("two-graph pipeline", () => {
       triageCorrections: result.triageCorrections,
     });
     expect(audit.finalVerdict).toBe("REJECT");
-    expect(audit.disagreement).toBe(true);
+    // The server-side safety gate already raised Graph 2's SETTLE before the policy combine.
+    expect(result.trace.gate.verdictBefore).toBe("SETTLE");
+    expect(result.trace.gate.verdictAfter).toBe("REJECT");
     expect(audit.serv.graphs).toHaveLength(2);
   });
 });

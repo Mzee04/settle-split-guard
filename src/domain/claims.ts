@@ -41,14 +41,15 @@ export function unsupportedHardClaims(opinion: ServOpinion, policy: PolicyReport
   return [...found.entries()].map(([fact, quote]) => ({
     fact,
     quote,
-    because: `SERV claimed a ${FACT_LABEL[fact]} problem (“${quote}”). The deterministic policy does not support that claim. It is marked unsupported by policy and does not raise the verdict.`,
+    because: `SERV claimed a ${FACT_LABEL[fact]} problem (“${quote}”). The deterministic policy does not support that claim. It is marked unsupported by policy. It is an annotation: the verdict is decided by the structured rules, not by this text match.`,
   }));
 }
 
-export function hasNonHardConcern(opinion: ServOpinion, network: NetworkId): boolean {
+/** Structured: any fairness item, unresolved dispute, or non-empty destination note. No text matching. */
+export function hasNonHardConcern(opinion: ServOpinion): boolean {
   if (opinion.fairness.length > 0) return true;
   if (opinion.disputes.some((item) => item.unresolved)) return true;
-  return opinion.destinationNotes.some((note) => assertedFacts(note.concern, network).length === 0 && note.concern.trim().length > 0);
+  return opinion.destinationNotes.some((note) => note.concern.trim().length > 0);
 }
 
 function policySupports(policy: PolicyReport, fact: HardFact): boolean {

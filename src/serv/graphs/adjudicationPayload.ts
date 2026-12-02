@@ -1,18 +1,75 @@
 import type { ServPacket } from "../../domain/types";
 import type { DisputeSignal, Triage } from "./triage";
 
+/**
+ * Graph 2 input, schema version 2 (docs/graph2-input-schema.v2.json).
+ * v1 (docs/graph2-input-schema.json, inferred by the console) dropped memos, payer, amounts,
+ * currency, split mode, dispute kind/unresolved and fairness amounts. v2 keeps all of them.
+ * Nothing about an expense association is invented: when a signal cannot be tied to exactly
+ * one expense, expenseId is null and the candidates are listed.
+ */
+export const ADJUDICATION_PAYLOAD_VERSION = "graph2-input-v2";
+
 export type AdjudicationExpense = {
   id: string;
+  memo: string;
+  payer: string;
+  usdCents: number;
+  currency: string;
+  splitMode: string;
   shares: { person: string; amountCents: number }[];
 };
 
+/**
+ * - `memo-match`: the quote shares distinctive words with exactly one expense memo.
+ * - `sole-share`: the person has a share on exactly one expense.
+ * - `ambiguous`: more than one expense fits; see candidateExpenseIds.
+ * - `none`: no expense fits.
+ * - `group-total`: the signal is about the person's total across expenses, not one item.
+ */
+export type ExpenseAssociation = "memo-match" | "sole-share" | "ambiguous" | "none" | "group-total";
+
 export type AdjudicationPacket = {
   network: ServPacket["network"];
-  people: ServPacket["people"];
+  people: { alias: string; balanceCents: number; payoutAddress: string | null; savedAddress: string | null }[];
   expenses: AdjudicationExpense[];
   transfers: ServPacket["transfers"];
   localFindings: { id: string; hard: boolean; severity: string; message: string }[];
   notes: string[];
+};
+
+/**
+ * Explicit "no single expense" marker. The deployed Graph 2 run fails (502) on `expenseId: null`
+ * and on `""` (see docs/proof/graph2-schema-probe.md), so the wire carries this marker plus the
+ * candidate list instead of a guessed id. It is never a real expense id (those are `exp-N`).
+ */
+export const UNASSOCIATED = "unassociated";
+
+export type AdjudicationFairness = {
+  person: string;
+  amountCents: number;
+  reason: string;
+  expenseId: string;
+  candidateExpenseIds: string[];
+};
+
+export type AdjudicationDispute = {
+  quote: string;
+  person: string;
+  kind: DisputeSignal["kind"];
+  unresolved: boolean;
+  expenseId: string;
+  candidateExpenseIds: string[];
+};
+
+/** Local-only detail kept in the audit next to the wire payload. */
+export type AssociationRecord = {
+  signal: "dispute" | "fairness";
+  ref: string;
+  source: "graph" | "local" | "both";
+  expenseId: string | null;
+  association: ExpenseAssociation;
+  candidateExpenseIds: string[];
 };
 
 export type AdjudicationTriage = {
@@ -20,13 +77,12 @@ export type AdjudicationTriage = {
   validationErrors: string[];
   hardFailureIds: string[];
   warningIds: string[];
-  fairnessCandidates: { person: string; expenseId: string; reason: string }[];
+  fairnessCandidates: AdjudicationFairness[];
   riskTier: Triage["riskTier"];
-  disputeSignals: { quote: string; person: string; expenseId: string }[];
+  disputeSignals: AdjudicationDispute[];
   route: Triage["route"];
 };
 
-/** Exact `{ packet, triage }` body Graph 2's input schema accepts (`additionalProperties: false`). */
 export type AdjudicationInput = {
   packet: AdjudicationPacket;
   triage: AdjudicationTriage;
@@ -36,18 +92,47 @@ export function expenseIdAt(index: number): string {
   return `exp-${index}`;
 }
 
-/**
- * Map Graph 1's packet + reconciled triage onto Graph 2's inferred input schema.
- * Does not change `serializeGraphPacket` (Graph 1 already passes that schema).
- */
 export function serializeAdjudicationInput(packet: ServPacket, triage: Triage): AdjudicationInput {
+  return buildAdjudicationInput(packet, triage).input;
+}
+
+export function buildAdjudicationInput(packet: ServPacket, triage: Triage): { input: AdjudicationInput; associations: AssociationRecord[] } {
   const expenses: AdjudicationExpense[] = packet.expenses.map((expense, index) => ({
     id: expenseIdAt(index),
+    memo: expense.memo,
+    payer: expense.payer,
+    usdCents: expense.usdCents,
+    currency: expense.currency,
+    splitMode: expense.splitMode,
     shares: expense.shares.map((share) => ({ person: share.person, amountCents: share.cents })),
   }));
-  const memos = packet.expenses.map((expense, index) => ({ id: expenseIdAt(index), memo: expense.memo }));
 
-  return {
+  const associations: AssociationRecord[] = [];
+  const fairness = triage.fairnessCandidates.map((candidate) => {
+    const found = associateFairness(candidate.person, expenses);
+    associations.push({ signal: "fairness", ref: candidate.person, source: candidate.source ?? "graph", ...found });
+    return {
+      person: candidate.person,
+      amountCents: candidate.amountCents,
+      reason: candidate.reason,
+      expenseId: found.expenseId ?? UNASSOCIATED,
+      candidateExpenseIds: found.candidateExpenseIds,
+    };
+  });
+  const disputes = triage.disputeSignals.map((signal) => {
+    const found = associateDispute(signal, expenses);
+    associations.push({ signal: "dispute", ref: signal.quote, source: signal.source ?? "graph", ...found });
+    return {
+      quote: signal.quote,
+      person: signal.person,
+      kind: signal.kind,
+      unresolved: signal.unresolved,
+      expenseId: found.expenseId ?? UNASSOCIATED,
+      candidateExpenseIds: found.candidateExpenseIds,
+    };
+  });
+
+  const input: AdjudicationInput = {
     packet: {
       network: packet.network,
       people: packet.people.map((person) => ({
@@ -57,11 +142,7 @@ export function serializeAdjudicationInput(packet: ServPacket, triage: Triage): 
         savedAddress: person.savedAddress ?? null,
       })),
       expenses,
-      transfers: packet.transfers.map((transfer) => ({
-        from: transfer.from,
-        to: transfer.to,
-        amountCents: transfer.amountCents,
-      })),
+      transfers: packet.transfers.map((transfer) => ({ from: transfer.from, to: transfer.to, amountCents: transfer.amountCents })),
       localFindings: packet.localFindings.map((finding) => ({
         id: finding.id,
         hard: finding.hard,
@@ -75,20 +156,13 @@ export function serializeAdjudicationInput(packet: ServPacket, triage: Triage): 
       validationErrors: [...triage.validationErrors],
       hardFailureIds: [...triage.hardFailureIds],
       warningIds: [...triage.warningIds],
-      fairnessCandidates: triage.fairnessCandidates.map((candidate) => ({
-        person: candidate.person,
-        expenseId: expenseIdForPerson(candidate.person, expenses),
-        reason: candidate.reason,
-      })),
+      fairnessCandidates: fairness,
       riskTier: triage.riskTier,
-      disputeSignals: triage.disputeSignals.map((signal) => ({
-        quote: signal.quote,
-        person: signal.person,
-        expenseId: expenseIdForDispute(signal, memos, expenses),
-      })),
+      disputeSignals: disputes,
       route: triage.route,
     },
   };
+  return { input, associations };
 }
 
 export function notesToArray(notes: string): string[] {
@@ -107,33 +181,37 @@ function findingMessage(title: string, detail: string): string {
   return `${head}: ${body}`;
 }
 
-function expenseIdForPerson(person: string, expenses: AdjudicationExpense[]): string {
-  let best: { id: string; amountCents: number } | null = null;
-  for (const expense of expenses) {
-    const share = expense.shares.find((item) => item.person === person);
-    if (!share) continue;
-    if (!best || share.amountCents > best.amountCents) best = { id: expense.id, amountCents: share.amountCents };
-  }
-  return best?.id ?? expenses[0]?.id ?? "";
+type Association = { expenseId: string | null; association: ExpenseAssociation; candidateExpenseIds: string[] };
+
+/** Fairness is about a person's total, so it is tied to one expense only when they share exactly one. */
+export function associateFairness(person: string, expenses: AdjudicationExpense[]): Association {
+  const mine = expensesSharedBy(person, expenses);
+  if (mine.length === 1) return { expenseId: mine[0]!, association: "sole-share", candidateExpenseIds: mine };
+  return { expenseId: null, association: mine.length === 0 ? "none" : "group-total", candidateExpenseIds: mine };
 }
 
-function expenseIdForDispute(
-  signal: DisputeSignal,
-  memos: { id: string; memo: string }[],
-  expenses: AdjudicationExpense[],
-): string {
+export function associateDispute(signal: Pick<DisputeSignal, "quote" | "person">, expenses: AdjudicationExpense[]): Association {
   const quoteTokens = new Set(words(signal.quote));
-  let best: { id: string; score: number } | null = null;
-  for (const expense of memos) {
-    const score = words(expense.memo).filter((word) => quoteTokens.has(word)).length;
-    if (score > 0 && (!best || score > best.score)) best = { id: expense.id, score };
+  const scored = expenses
+    .map((expense) => ({ id: expense.id, score: words(expense.memo).filter((word) => quoteTokens.has(word)).length }))
+    .filter((row) => row.score > 0);
+  if (scored.length > 0) {
+    const best = Math.max(...scored.map((row) => row.score));
+    const top = scored.filter((row) => row.score === best).map((row) => row.id);
+    if (top.length === 1) return { expenseId: top[0]!, association: "memo-match", candidateExpenseIds: top };
+    return { expenseId: null, association: "ambiguous", candidateExpenseIds: top };
   }
-  if (best) return best.id;
-  const byPerson = expenses.find((expense) => expense.shares.some((share) => share.person === signal.person));
-  if (byPerson) return byPerson.id;
-  return expenses[0]?.id ?? "";
+  const mine = expensesSharedBy(signal.person, expenses);
+  if (mine.length === 1) return { expenseId: mine[0]!, association: "sole-share", candidateExpenseIds: mine };
+  return { expenseId: null, association: mine.length === 0 ? "none" : "ambiguous", candidateExpenseIds: mine };
 }
+
+function expensesSharedBy(person: string, expenses: AdjudicationExpense[]): string[] {
+  return expenses.filter((expense) => expense.shares.some((share) => share.person === person && share.amountCents > 0)).map((expense) => expense.id);
+}
+
+const STOP = new Set(["that", "this", "with", "from", "have", "paid", "will", "until", "after", "line", "share", "please", "about", "they", "them", "there", "were", "what", "when", "your", "mine"]);
 
 function words(text: string): string[] {
-  return text.toLowerCase().match(/[a-z0-9]{4,}/g) ?? [];
+  return (text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []).filter((word) => !STOP.has(word));
 }

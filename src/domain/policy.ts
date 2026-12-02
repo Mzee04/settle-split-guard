@@ -1,9 +1,14 @@
 import { checkDestinations } from "./destination";
+import { checkHistory } from "./history";
+import { detectInputInjection } from "./injection";
 import { rawBalances } from "./ledger";
 import { checkMath } from "./mathCheck";
 import type { PolicyReport, ReviewInput, Verdict } from "./types";
 
-/** Deterministic second opinion. It does not read the chat. Disputes belong to SERV. */
+/**
+ * Deterministic second opinion. It does not judge the chat (disputes belong to SERV and the
+ * graph safety gate); it only scans every typed field for prompt-injection tripwires.
+ */
 export function runPolicy(input: ReviewInput): PolicyReport {
   const math = checkMath(input.group, input.proposedTransfers);
   let creditorIds: string[] = [];
@@ -13,7 +18,16 @@ export function runPolicy(input: ReviewInput): PolicyReport {
       .map((balance) => balance.memberId);
   }
   const destination = checkDestinations(input.group, input.network, input.receivers, creditorIds);
-  const findings = [...math, ...destination];
+  const history = checkHistory(input.group);
+  const injection = detectInputInjection(input).map((flag, index) => ({
+    id: `injection-${index}`,
+    check: "policy" as const,
+    severity: "warn" as const,
+    hard: false,
+    title: `Text in ${flag.field} reads like an instruction to the reviewer`,
+    detail: `It matched the "${flag.pattern}" tripwire. The guard treats it as data, not an instruction, and holds the review for a person to read it.`,
+  }));
+  const findings = [...math, ...history, ...destination, ...injection];
   const hardFailures = findings.filter((finding) => finding.hard && finding.severity === "fail").map((finding) => finding.title);
   let verdict: Verdict = "SETTLE";
   if (hardFailures.length > 0) verdict = "REJECT";

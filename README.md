@@ -15,9 +15,29 @@ Expected live demo, once the Render blueprint is applied: [settle-split-guard.on
 
 Reviews can run through two composed SERV graphs — **intake + risk triage** feeding **adjudication + audit** — with
 script steps for the math and rules, Jev decision steps for routing, and agent steps for disputes, fairness,
-and the audit trail. Code floors the graph's triage, adapts the payload to Graph 2's input schema, and still
-keeps the more cautious verdict. See [GRAPH_SHARDING.md](GRAPH_SHARDING.md). Set `SERV_GRAPH_TRIAGE_ID` and
-`SERV_GRAPH_ADJUDICATION_ID` to enable it; otherwise the original single call is used.
+and the audit trail. The pipeline is:
+
+**Deterministic policy → Graph 1 → local reconciliation → Graph 2 → final server-side safety gate → combined verdict**
+
+* Both graph outputs are validated strictly (AJV, no coercion, no extra keys); one bounded retry per graph.
+* Reconciliation grounds every graph quote in the notes, checks people and finding ids, and **merges** graph and
+  locally detected disputes and fairness candidates (it never drops a local one).
+* Graph 2 receives memos, payer, amounts, currency, split mode, dispute kind/unresolved and fairness amounts
+  (`graph2-input-v2`). An expense association is only sent when exactly one expense fits; otherwise the explicit
+  marker `"unassociated"` plus the candidate ids.
+* The **safety gate** floors Graph 2's verdict on the evidence: a verified hard failure → REJECT; an unresolved
+  grounded dispute, a computed fairness concern, a warning or a prompt-injection tripwire → WAIT. Disputes and
+  fairness items Graph 2 left out are restored; ungrounded ones it invented are removed and logged.
+* A whole-run deadline (165 s) aborts provider calls; tokens are counted over every attempt, failed ones included.
+* The audit records the raw and reconciled triage, corrections, refused signals, the Graph 2 input hash, the raw
+  Graph 2 opinion, the gate decision, prompt/schema hashes and the decision ladder; the UI shows the ladder.
+
+See [GRAPH_SHARDING.md](GRAPH_SHARDING.md) and [docs/proof](docs/proof). Set both `SERV_GRAPH_TRIAGE_ID` and
+`SERV_GRAPH_ADJUDICATION_ID` to enable it. With neither set the original single call is used; with only one set,
+a malformed id, or the same id twice, live reviews fail with an explicit configuration error.
+
+> **Advisory, not a firewall.** The guard is a pre-settlement advisory check. Settlemany does not read its verdict,
+> so it cannot stop anyone from signing there. A disabled “Proceed” button means “do not sign yet”, nothing more.
 
 ## What it checks
 
@@ -34,7 +54,13 @@ The deterministic policy runs beside SERV. The final verdict is the **more cauti
 - If SERV says SETTLE and a hard rule fails (math, invalid cashaddr, wrong network), the final verdict is **REJECT**. The screen shows the disagreement.
 - If SERV says SETTLE and the policy only has a warning (a new or lookalike address), the final verdict is **WAIT**, and the disagreement is shown.
 - SERV can still WAIT or REJECT on fairness or the chat when the policy is clean. The model cannot loosen a harder policy verdict.
-- If SERV asserts a wrong network, an invalid address, or broken math and the policy has no matching hard failure, the audit marks that claim **unsupported by policy**. The claim does not raise the verdict. Fairness and open disputes can still hold the result at WAIT. The disagreement stays visible.
+- A SERV **REJECT** with no deterministic hard failure behind it is unsupported (a structural check, not a text match). It drops to WAIT when the opinion carries a structured fairness, dispute or destination concern, otherwise to the policy verdict. Text that asserts a wrong network, an invalid address or broken math without a matching hard failure is annotated **unsupported by policy** in the audit, but a text match never lowers a verdict on its own.
+- Notes, memos, names and the group story are scanned by a deterministic prompt-injection tripwire. A hit is a policy warning (WAIT) and is listed in the audit.
+- Settlement history (`settled`) is validated on import: unique ids, positive whole cents, known payer and payee, and a 64-hex txid when one is given. A leg without a txid is an **unverified historical claim** (WAIT); a leg with a txid is **txid-referenced**, not verified, because the guard does not look transactions up on-chain.
+- A payout address with no saved address to compare against is a **first-time address** and needs confirmation (WAIT).
+- Pseudonymization is best-effort: full names and name tokens (Unicode-aware, whole word; two-letter tokens only with exact capitalization), plus cashaddr/legacy addresses, emails and phone numbers in notes, memos, the group name and finding text. Nicknames and misspellings can slip through.
+- Changing the draft after a review marks the review **outdated**: approval and the handoff are disabled until it is reviewed again. Only the newest review request can update the screen.
+- `/api/review` limits body size (256 KB) and per-field lengths, rate-limits live reviews per client (3/min, 20/hour), caps concurrent live reviews (2), and stops live reviews for the day when `SERV_DAILY_LIVE_REVIEWS` (150) or `SERV_DAILY_TOKEN_BUDGET` (4,000,000 tokens) is reached. Counters are in memory, per instance.
 - Empty or non-JSON SERV bodies are retried twice. A timeout, a rejected key (401), rate limiting (429), or a 5xx response is shown as a short message, and the page offers **Review again in demo mode**. The provider’s raw body is not shown.
 - Each expense line is capped at $10,000,000 so the cents stay exact. An empty group, a single person, or a group with no expenses is **REJECT**.
 

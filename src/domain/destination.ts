@@ -112,7 +112,21 @@ export function checkDestinations(
         personId: receiver.memberId,
         address,
       });
-    } else if (ownAddress && normalized !== ownAddress) {
+    } else if (!ownAddress) {
+      // No saved address means nothing to compare against. A first-time payout is exactly
+      // when a swapped or typo'd address slips through, so it always needs a person to confirm.
+      findings.push({
+        id: `dest-first-time-${receiver.memberId}`,
+        check: "destination",
+        severity: "warn",
+        hard: false,
+        title: `${person}'s payout is a first-time address`,
+        detail: "There is no saved address on their profile to compare it with. Confirm it with them on another channel before anyone signs.",
+        person,
+        personId: receiver.memberId,
+        address,
+      });
+    } else if (normalized !== ownAddress) {
       findings.push({
         id: `dest-new-${receiver.memberId}`,
         check: "destination",
@@ -151,7 +165,7 @@ export function checkDestinations(
       severity: "pass",
       hard: false,
       title: "Payout addresses match this group and network",
-      detail: `Every creditor address is valid ${network} cashaddr and matches an address already saved on that person.`,
+      detail: `Every payout address is valid ${network} cashaddr and matches an address already saved on that person.`,
     });
   }
   return findings;

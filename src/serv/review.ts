@@ -2,7 +2,7 @@ import { hasNonHardConcern, unsupportedHardClaims } from "../domain/claims";
 import { inputsHash } from "../domain/hash";
 import { normalizeInput } from "../domain/normalize";
 import { runPolicy } from "../domain/policy";
-import type { AuditRecord, Finding, ReviewInput, ServCallMeta, ServOpinion } from "../domain/types";
+import type { AuditRecord, DecisionStep, Finding, ReviewInput, ServCallMeta, ServOpinion } from "../domain/types";
 import { combineVerdicts } from "../domain/verdict";
 import { selectDemo } from "./demo";
 import { opinionFindings } from "./opinion";
@@ -36,7 +36,7 @@ export function buildAudit(input: ReviewInput, opinion: ServOpinion, meta: ServC
   const unsupported = unsupportedHardClaims(opinion, policy, normalized.network);
   const combined = combineVerdicts(policy.verdict, policy.summary, opinion.verdict, opinion.confidencePercent, opinion.summary, {
     unsupportedClaims: unsupported,
-    servHasNonHardConcern: hasNonHardConcern(opinion, normalized.network),
+    servHasNonHardConcern: hasNonHardConcern(opinion),
     policyHasHardFailure: policy.hardFailures.length > 0,
   });
   const stamp = now.getTime().toString(36);
@@ -48,6 +48,25 @@ export function buildAudit(input: ReviewInput, opinion: ServOpinion, meta: ServC
     title: `Unsupported by policy: ${claim.fact}`,
     detail: claim.because,
   }));
+  const serv = { ...meta, opinion };
+  if (meta.graphTrace) {
+    const ladder: DecisionStep[] = [
+      {
+        stage: "Deterministic policy",
+        verdict: policy.verdict,
+        outcome: policy.verdict,
+        evidence: policy.findings.filter((f) => f.severity === "fail" || f.severity === "warn").map((f) => `${f.id}: ${f.title}`),
+      },
+      ...meta.graphTrace.decisionLadder.filter((step) => step.stage !== "Deterministic policy" && step.stage !== "Combined verdict"),
+      {
+        stage: "Combined verdict",
+        verdict: combined.finalVerdict,
+        outcome: combined.disagreement ? `${combined.finalVerdict} (more cautious of gate and policy)` : `${combined.finalVerdict} (gate and policy agree)`,
+        evidence: [combined.disagreementReason ?? `Policy ${policy.verdict}, gated graph opinion ${opinion.verdict}.`],
+      },
+    ];
+    serv.graphTrace = { ...meta.graphTrace, decisionLadder: ladder };
+  }
   return {
     version: 1,
     id: `rev_${inputsHash(normalized).slice(0, 12)}_${stamp}`,
@@ -58,7 +77,7 @@ export function buildAudit(input: ReviewInput, opinion: ServOpinion, meta: ServC
     legend,
     checks: [...policy.findings, ...unsupportedFindings, ...opinionFindings(opinion)],
     policy,
-    serv: { ...meta, opinion },
+    serv,
     disagreement: combined.disagreement,
     disagreementReason: combined.disagreementReason,
     finalVerdict: combined.finalVerdict,

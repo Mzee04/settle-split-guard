@@ -1,0 +1,356 @@
+{
+  "ranAt": "2026-12-02T17:22:24.051Z",
+  "graphs": {
+    "triage": "gr_63b1048a85dda546",
+    "adjudication": "gr_bf82adf67bae5be5"
+  },
+  "results": [
+    {
+      "sample": "lisbon",
+      "expected": "WAIT",
+      "pass": true,
+      "requestedAt": "2026-12-02T17:20:16.704Z",
+      "finalVerdict": "WAIT",
+      "confidencePercent": 70,
+      "policyVerdict": "WAIT",
+      "graph1": {
+        "riskTier": "NEEDS_CONFIRMATION",
+        "route": "REVIEW_PATH"
+      },
+      "reconciled": {
+        "riskTier": "NEEDS_CONFIRMATION",
+        "route": "REVIEW_PATH",
+        "disputes": 6,
+        "fairness": 0
+      },
+      "corrections": [],
+      "rejectedSignals": [],
+      "graph2Verdict": "WAIT",
+      "gate": {
+        "before": "WAIT",
+        "after": "WAIT",
+        "floor": "WAIT",
+        "reasons": [
+          "6 unresolved disputes grounded in the notes.",
+          "Warnings: dest-new-maya, dest-lookalike-maya-maya."
+        ],
+        "restoredDisputes": 0,
+        "restoredFairness": 0,
+        "removedDisputes": 0
+      },
+      "graph2InputSha256": "ee2795d7b95e75457c040eb919e8fdf57e1e608474ace30bdfe749bcddeb63d4",
+      "payloadVersion": "graph2-input-v2",
+      "definitions": {
+        "triage": "86accb9c50c4aa6a974b97187319b500d1c7f0ddea6dacd632c7732901dd5ee8",
+        "adjudication": "be7eb8c39b90c6e05212ef31a7c5b15515bb9c8911b860c4673869b4a2987637",
+        "graph2InputSchema": "a79f7a9ed85a5e4f72bede9dd9c73adb1488873953d4ef86004b0a819fc6c145"
+      },
+      "attempts": [
+        {
+          "role": "triage",
+          "graphId": "gr_63b1048a85dda546",
+          "attempt": 1,
+          "ok": true,
+          "error": null,
+          "status": null,
+          "requestId": "b5499206-9c94-4fd7-bb01-b4b9d901df0b",
+          "responseId": "resp_b5499206-9c94-4fd7-bb01-b4b9d901df0b",
+          "durationMs": 18132,
+          "usage": {
+            "promptTokens": 8700,
+            "completionTokens": 2546,
+            "totalTokens": 11246
+          }
+        },
+        {
+          "role": "adjudication",
+          "graphId": "gr_bf82adf67bae5be5",
+          "attempt": 1,
+          "ok": false,
+          "error": "Error 502",
+          "status": 502,
+          "requestId": "cef3b525-66ef-4019-9a8e-1dc81c55b1da",
+          "responseId": null,
+          "durationMs": 9157,
+          "usage": null
+        },
+        {
+          "role": "adjudication",
+          "graphId": "gr_bf82adf67bae5be5",
+          "attempt": 2,
+          "ok": true,
+          "error": null,
+          "status": null,
+          "requestId": "6205bf77-1f1c-4d7f-8d8f-fdcf5aa5eb91",
+          "responseId": "resp_6205bf77-1f1c-4d7f-8d8f-fdcf5aa5eb91",
+          "durationMs": 51368,
+          "usage": {
+            "promptTokens": 82222,
+            "completionTokens": 7526,
+            "totalTokens": 89748
+          }
+        }
+      ],
+      "usageAllAttempts": {
+        "promptTokens": 90922,
+        "completionTokens": 10072,
+        "totalTokens": 100994
+      },
+      "elapsedMs": 80162,
+      "decisionLadder": [
+        {
+          "stage": "Deterministic policy",
+          "verdict": "WAIT",
+          "outcome": "WAIT"
+        },
+        {
+          "stage": "Graph 1 triage",
+          "verdict": null,
+          "outcome": "NEEDS_CONFIRMATION → REVIEW_PATH"
+        },
+        {
+          "stage": "Local reconciliation",
+          "verdict": null,
+          "outcome": "NEEDS_CONFIRMATION → REVIEW_PATH"
+        },
+        {
+          "stage": "Graph 2 adjudication",
+          "verdict": "WAIT",
+          "outcome": "WAIT at 70%"
+        },
+        {
+          "stage": "Final server-side safety gate",
+          "verdict": "WAIT",
+          "outcome": "WAIT (floor WAIT)"
+        },
+        {
+          "stage": "Combined verdict",
+          "verdict": "WAIT",
+          "outcome": "WAIT (gate and policy agree)"
+        }
+      ]
+    },
+    {
+      "sample": "clean",
+      "expected": "SETTLE",
+      "pass": false,
+      "requestedAt": "2026-12-02T17:21:36.879Z",
+      "finalVerdict": "WAIT",
+      "confidencePercent": 70,
+      "policyVerdict": "SETTLE",
+      "graph1": {
+        "riskTier": "NEEDS_CONFIRMATION",
+        "route": "REVIEW_PATH"
+      },
+      "reconciled": {
+        "riskTier": "NEEDS_CONFIRMATION",
+        "route": "REVIEW_PATH",
+        "disputes": 0,
+        "fairness": 0
+      },
+      "corrections": [],
+      "rejectedSignals": [],
+      "graph2Verdict": "WAIT",
+      "gate": {
+        "before": "WAIT",
+        "after": "WAIT",
+        "floor": "SETTLE",
+        "reasons": [],
+        "restoredDisputes": 0,
+        "restoredFairness": 0,
+        "removedDisputes": 0
+      },
+      "graph2InputSha256": "566fdf4a7e4032c7bd5ba5632049b270a8c597327677da0455a5f90bfab105c2",
+      "payloadVersion": "graph2-input-v2",
+      "definitions": {
+        "triage": "86accb9c50c4aa6a974b97187319b500d1c7f0ddea6dacd632c7732901dd5ee8",
+        "adjudication": "be7eb8c39b90c6e05212ef31a7c5b15515bb9c8911b860c4673869b4a2987637",
+        "graph2InputSchema": "a79f7a9ed85a5e4f72bede9dd9c73adb1488873953d4ef86004b0a819fc6c145"
+      },
+      "attempts": [
+        {
+          "role": "triage",
+          "graphId": "gr_63b1048a85dda546",
+          "attempt": 1,
+          "ok": true,
+          "error": null,
+          "status": null,
+          "requestId": "74dd68f8-bb34-4663-a85f-fdd828b117fd",
+          "responseId": "resp_74dd68f8-bb34-4663-a85f-fdd828b117fd",
+          "durationMs": 9529,
+          "usage": {
+            "promptTokens": 8128,
+            "completionTokens": 1081,
+            "totalTokens": 9209
+          }
+        },
+        {
+          "role": "adjudication",
+          "graphId": "gr_bf82adf67bae5be5",
+          "attempt": 1,
+          "ok": true,
+          "error": null,
+          "status": null,
+          "requestId": "d417ff05-9359-4f1f-a3ba-38d2039db120",
+          "responseId": "resp_d417ff05-9359-4f1f-a3ba-38d2039db120",
+          "durationMs": 19152,
+          "usage": {
+            "promptTokens": 35717,
+            "completionTokens": 2323,
+            "totalTokens": 38040
+          }
+        }
+      ],
+      "usageAllAttempts": {
+        "promptTokens": 43845,
+        "completionTokens": 3404,
+        "totalTokens": 47249
+      },
+      "elapsedMs": 28682,
+      "decisionLadder": [
+        {
+          "stage": "Deterministic policy",
+          "verdict": "SETTLE",
+          "outcome": "SETTLE"
+        },
+        {
+          "stage": "Graph 1 triage",
+          "verdict": null,
+          "outcome": "NEEDS_CONFIRMATION → REVIEW_PATH"
+        },
+        {
+          "stage": "Local reconciliation",
+          "verdict": null,
+          "outcome": "NEEDS_CONFIRMATION → REVIEW_PATH"
+        },
+        {
+          "stage": "Graph 2 adjudication",
+          "verdict": "WAIT",
+          "outcome": "WAIT at 70%"
+        },
+        {
+          "stage": "Final server-side safety gate",
+          "verdict": "WAIT",
+          "outcome": "WAIT (floor SETTLE)"
+        },
+        {
+          "stage": "Combined verdict",
+          "verdict": "WAIT",
+          "outcome": "WAIT (more cautious of gate and policy)"
+        }
+      ]
+    },
+    {
+      "sample": "leak",
+      "expected": "REJECT",
+      "pass": true,
+      "requestedAt": "2026-12-02T17:22:05.564Z",
+      "finalVerdict": "REJECT",
+      "confidencePercent": 95,
+      "policyVerdict": "REJECT",
+      "graph1": {
+        "riskTier": "HARD_FAIL",
+        "route": "REJECT_PATH"
+      },
+      "reconciled": {
+        "riskTier": "HARD_FAIL",
+        "route": "REJECT_PATH",
+        "disputes": 0,
+        "fairness": 0
+      },
+      "corrections": [],
+      "rejectedSignals": [],
+      "graph2Verdict": "REJECT",
+      "gate": {
+        "before": "REJECT",
+        "after": "REJECT",
+        "floor": "REJECT",
+        "reasons": [
+          "Hard failure in deterministic findings: math-share-amara, math-share-elena."
+        ],
+        "restoredDisputes": 0,
+        "restoredFairness": 0,
+        "removedDisputes": 0
+      },
+      "graph2InputSha256": "47ca4c0d6ff0f788c15ecd06c9f1bf0df25bbbc3b913a4f1a52a1d59216adfb2",
+      "payloadVersion": "graph2-input-v2",
+      "definitions": {
+        "triage": "86accb9c50c4aa6a974b97187319b500d1c7f0ddea6dacd632c7732901dd5ee8",
+        "adjudication": "be7eb8c39b90c6e05212ef31a7c5b15515bb9c8911b860c4673869b4a2987637",
+        "graph2InputSchema": "a79f7a9ed85a5e4f72bede9dd9c73adb1488873953d4ef86004b0a819fc6c145"
+      },
+      "attempts": [
+        {
+          "role": "triage",
+          "graphId": "gr_63b1048a85dda546",
+          "attempt": 1,
+          "ok": true,
+          "error": null,
+          "status": null,
+          "requestId": "72ff7f2d-9838-4fea-8296-ee1004f5f13e",
+          "responseId": "resp_72ff7f2d-9838-4fea-8296-ee1004f5f13e",
+          "durationMs": 7772,
+          "usage": {
+            "promptTokens": 8225,
+            "completionTokens": 950,
+            "totalTokens": 9175
+          }
+        },
+        {
+          "role": "adjudication",
+          "graphId": "gr_bf82adf67bae5be5",
+          "attempt": 1,
+          "ok": true,
+          "error": null,
+          "status": null,
+          "requestId": "0da97569-85b4-400f-969d-5d94cd618e78",
+          "responseId": "resp_0da97569-85b4-400f-969d-5d94cd618e78",
+          "durationMs": 10712,
+          "usage": {
+            "promptTokens": 7233,
+            "completionTokens": 1193,
+            "totalTokens": 8426
+          }
+        }
+      ],
+      "usageAllAttempts": {
+        "promptTokens": 15458,
+        "completionTokens": 2143,
+        "totalTokens": 17601
+      },
+      "elapsedMs": 18484,
+      "decisionLadder": [
+        {
+          "stage": "Deterministic policy",
+          "verdict": "REJECT",
+          "outcome": "REJECT"
+        },
+        {
+          "stage": "Graph 1 triage",
+          "verdict": null,
+          "outcome": "HARD_FAIL → REJECT_PATH"
+        },
+        {
+          "stage": "Local reconciliation",
+          "verdict": null,
+          "outcome": "HARD_FAIL → REJECT_PATH"
+        },
+        {
+          "stage": "Graph 2 adjudication",
+          "verdict": "REJECT",
+          "outcome": "REJECT at 95%"
+        },
+        {
+          "stage": "Final server-side safety gate",
+          "verdict": "REJECT",
+          "outcome": "REJECT (floor REJECT)"
+        },
+        {
+          "stage": "Combined verdict",
+          "verdict": "REJECT",
+          "outcome": "REJECT (gate and policy agree)"
+        }
+      ]
+    }
+  ]
+}

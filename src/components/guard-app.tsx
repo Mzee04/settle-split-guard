@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { rawBalances, type Group } from "@/domain/ledger";
 import { amountInputError, formatUsd, parseUsdToCents } from "@/domain/money";
 import { openTransfers } from "@/domain/ledger";
 import { runPolicy } from "@/domain/policy";
+import { approvalOutdated, RequestSequencer, reviewKey } from "@/domain/staleness";
 import { CLEAN_REVIEW, LEAK_REVIEW, LISBON_REVIEW, receiversFromMembers } from "@/domain/sample";
 import type { AuditRecord, NetworkId, ReviewInput } from "@/domain/types";
 import { buildServPacket } from "@/serv/packet";
@@ -30,6 +31,17 @@ export function GuardApp() {
   const [demoMode, setDemoMode] = useState(true);
   const [servConfigured, setServConfigured] = useState(false);
   const [customPayments, setCustomPayments] = useState(false);
+  /** Canonical JSON of the exact draft the current audit reviewed. */
+  const [reviewedKey, setReviewedKey] = useState<string | null>(null);
+  /** Only the newest review request may write results; older ones are aborted and ignored. */
+  const requests = useRef(new RequestSequencer());
+
+  useEffect(() => {
+    const sequencer = requests.current;
+    return () => sequencer.cancel();
+  }, []);
+
+  const outdated = useMemo(() => Boolean(audit) && approvalOutdated(reviewedKey, draft), [audit, reviewedKey, draft]);
 
   useEffect(() => {
     void fetch("/api/health")
@@ -69,6 +81,8 @@ export function GuardApp() {
   }, [draft]);
 
   async function review(input: ReviewInput, forceDemo: boolean) {
+    const { id, signal } = requests.current.start();
+    const key = reviewKey(input);
     setPhase("loading");
     setError(null);
     setPrevious(audit);
@@ -77,23 +91,29 @@ export function GuardApp() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ ...input, forceDemo }),
+        signal,
       });
       const body = (await response.json()) as { audit?: AuditRecord; error?: string };
+      if (!requests.current.isCurrent(id)) return;
       if (!response.ok || !body.audit) {
         setPhase("error");
         setError(body.error ?? "The review failed.");
         return;
       }
       setAudit(body.audit);
+      setReviewedKey(key);
       setPhase("idle");
       requestAnimationFrame(() => document.getElementById("verdict")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch {
+      if (signal.aborted || !requests.current.isCurrent(id)) return;
       setPhase("error");
       setError("The review request did not reach the server.");
     }
   }
 
   function load(input: ReviewInput) {
+    requests.current.cancel();
+    setReviewedKey(null);
     setDraft(input);
     setAmountDrafts({});
     setCustomPayments(Boolean(input.proposedTransfers?.length));
@@ -487,7 +507,15 @@ export function GuardApp() {
           </section>
         )}
 
-        {audit ? <ReviewResult audit={audit} previous={previous} onChange={setAudit} /> : null}
+        {audit ? (
+          <ReviewResult
+            audit={audit}
+            previous={previous}
+            onChange={setAudit}
+            outdated={outdated}
+            onReviewAgain={draft && phase !== "loading" ? () => void review(draft, demoMode) : undefined}
+          />
+        ) : null}
         {!audit && draft && phase === "idle" ? (
           <Card>
             <CardHeader>

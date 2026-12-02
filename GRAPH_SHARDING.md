@@ -13,16 +13,29 @@ ReviewInput ──► [code] policy: cents math · cashaddr · network · new/lo
                   D4 Jev      risk tier: HARD_FAIL | NEEDS_CONFIRMATION | CLEAN
                   A5 Agent    dispute-signal extraction from untrusted chat     (gpt-5.4-nano)
                   D6 Jev      route: REJECT_PATH | REVIEW_PATH | FAST_PATH
-            ──► [code] reconcileTriage: graph may add judgment, never loosen code (tier/route floored)
-            ──► [code] serializeAdjudicationInput: map packet + triage onto Graph 2's input schema
+            ──► [code] AJV strict check of Graph 1 output (no coercion, no extra keys; 1 bounded retry)
+            ──► [code] reconcileTriage: ground quotes in the notes, check people + finding ids,
+                       merge graph + local disputes/fairness (never drop a local one), floor tier/route
+            ──► [code] buildAdjudicationInput: graph2-input-v2 (memos, payer, amounts, currency,
+                       split mode, dispute kind/unresolved, fairness amounts, expense association
+                       only when exactly one expense fits, else "unassociated" + candidates)
             ──► GRAPH 2  settle-split-guard · 2 · adjudication + audit (nano) (gr_…)
                   D1 Jev      branch on triage.route
                   A2 Agent    fairness + dispute adjudication                   (gpt-5.4-nano)
                   A3 Agent    destination commentary                            (gpt-5.4-nano)
                   S4 Script   decision rules → SETTLE / WAIT / REJECT + confidence caps
                   A5 Agent    audit summary + reason trail quality check        (gpt-5.4-nano)
-            ──► [code] second opinion: deterministic policy vs graph verdict → more cautious wins
-            ──► AuditRecord (inputs hash, both graph ids + run/request ids, corrections, final verdict)
+            ──► [code] AJV strict check of Graph 2 output (1 bounded retry)
+            ──► [code] final server-side safety gate: evidence floor (hard failure → REJECT; unresolved
+                       grounded dispute, computed fairness, warning, injection tripwire → WAIT),
+                       restore omitted disputes/fairness, remove ungrounded model claims
+            ──► [code] second opinion: deterministic policy vs gated verdict → more cautious wins
+            ──► AuditRecord (inputs hash, raw + reconciled triage, corrections, refused signals,
+                         Graph 2 input sha256, raw Graph 2 opinion, gate, decision ladder,
+                         prompt/schema hashes, every attempt with request id + tokens)
+
+Whole run: 165 s deadline (AbortSignal reaches the provider call), 120 s per call, at most 2 attempts
+per graph, no retry on 400/401/402/403/404. Tokens are summed over every attempt, failed ones included.
 ```
 
 Why this split: arithmetic, address and network facts never touch a model (Script); routing is a
@@ -31,10 +44,21 @@ use an agent. The live Expansion Round Graph 2 uses GPT-5.4 Nano on every agent 
 worst-case credit estimate stays runnable. A larger model can replace the fairness/dispute agent if
 the organization has enough credits.
 
-The two graphs do not share an input schema. Graph 2's inferred schema (`docs/graph2-input-schema.json`)
+The two graphs do not share an input schema. Graph 2's console-inferred schema (`docs/graph2-input-schema.json`, v1)
 uses different field names (`shares.amountCents`, `localFindings.message`, `notes` as a string array,
-`expenseId` on triage items) and `additionalProperties: false`. `serializeAdjudicationInput` is the
-adapter; do not send Graph 1's packet shape to Graph 2.
+`expenseId` on triage items) and dropped memos, payer, amounts, currency, split mode, dispute kind/unresolved
+and fairness amounts. The app now sends **graph2-input-v2** (`docs/graph2-input-schema.v2.json`, identical to
+`src/serv/graphs/graph2InputSchema.ts`). The deployed graph accepts v2 in live runs, but it 502s on
+`expenseId: null` or `""`, so a signal with no single matching expense carries `"unassociated"` plus
+`candidateExpenseIds`. Evidence and request ids: [docs/proof/graph2-schema-probe.md](docs/proof/graph2-schema-probe.md).
+
+**Recommended console update (browser session needed):** paste `docs/graph2-input-schema.v2.json` as Graph 2's
+input schema and make `expenseId` nullable (`{"type": ["string", "null"]}`) on both
+`triage.disputeSignals.items` and `triage.fairnessCandidates.items`. Until then the console's declared schema
+is v1 and only tolerates v2.
+
+Prompt and schema hashes in the audit (`graphTrace.definitions`) describe the repo copies. The console graph is
+the runtime definition and cannot be read back without a browser session, so drift there is not detected.
 
 ## Create the graphs (console.openserv.ai → Graphs → New graph)
 
@@ -60,13 +84,21 @@ The Expansion Round graphs used for the live smoke test are
 them in the environment, not in committed config.
 
 Graphs are called like a model: `POST /v1/responses` with `model: "gr_…"` and the JSON input in
-`instructions` (no streaming). Without the two ids the app falls back to the original single call.
+`instructions` (no streaming). With neither id set the app uses the original single call. With one id, a
+malformed id or the same id twice, live reviews fail with an explicit configuration error (and `/api/health`
+reports `graphShardingError`).
+
+Live results after the review fixes, with latency and token evidence: [docs/proof/graph-smoke-2026-12-02.md](docs/proof/graph-smoke-2026-12-02.md).
 
 ## Tests
 
 - `npm test` — Graph Sharding unit tests in `src/serv/graphs/` (prompt node coverage, id parsing,
   local triage mirror, refusal of a looser graph triage, Graph 1 null-safe packet JSON, Graph 2
-  schema adapter vs `docs/graph2-input-schema.json`, retry on non-JSON, end-to-end second opinion).
+  v2 payload vs `docs/graph2-input-schema.v2.json`, retry on non-JSON, end-to-end second opinion) and
+  `safety.test.ts`: 24 regression tests for the safety gate, signal merge, grounding, strict schemas,
+  bounded retries, deadline/abort, usage on failed attempts, config errors, injection tripwire, redaction,
+  structured claims, settlement history, first-time addresses, outdated approval, stale responses,
+  rate limits, field limits and the audit trace.
 - `npx tsx scripts/prompt-dryrun.mts` — runs both graph prompts unsharded through SERV to prove the
   prompts and schemas line up before generating graphs.
 - `npx tsx scripts/graph-smoke.mts` — live end-to-end run of both graphs on the three samples.

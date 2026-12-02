@@ -1,5 +1,10 @@
 import type { Group } from "./ledger";
 import type { Transfer } from "./netting";
+import type { InjectionFlag } from "./injection";
+import type { AssociationRecord } from "../serv/graphs/adjudicationPayload";
+import type { GraphDefinitionRef } from "../serv/graphs/definitions";
+import type { GateRecord } from "../serv/graphs/safetyGate";
+import type { RejectedSignal, Triage } from "../serv/graphs/triage";
 
 export type NetworkId = "chipnet" | "mainnet";
 
@@ -102,6 +107,58 @@ export type ServCallMeta = {
   graphs?: GraphRunMeta[];
   /** Places where local code floored a looser graph triage. */
   triageCorrections?: string[];
+  /** Full evidence trail of the two-graph run (graph path only). */
+  graphTrace?: GraphTrace;
+};
+
+export type TokenUsage = {
+  promptTokens: number | null;
+  completionTokens: number | null;
+  totalTokens: number | null;
+};
+
+/** One HTTP attempt against one graph, successful or not. Failed attempts are kept so spend is never hidden. */
+export type GraphAttempt = {
+  role: "triage" | "adjudication";
+  graphId: string;
+  attempt: number;
+  ok: boolean;
+  /** Short error class, never the provider body. */
+  error: string | null;
+  status: number | null;
+  requestId: string | null;
+  responseId: string | null;
+  durationMs: number;
+  usage: TokenUsage | null;
+};
+
+export type DecisionStep = {
+  stage: "Deterministic policy" | "Graph 1 triage" | "Local reconciliation" | "Graph 2 adjudication" | "Final server-side safety gate" | "Combined verdict";
+  /** Verdict at this stage, or null for stages that route instead of deciding. */
+  verdict: Verdict | null;
+  outcome: string;
+  evidence: string[];
+};
+
+export type GraphTrace = {
+  payloadVersion: string;
+  definitions: { triage: GraphDefinitionRef; adjudication: GraphDefinitionRef };
+  deadlineMs: number;
+  elapsedMs: number;
+  attempts: GraphAttempt[];
+  /** Sum over every attempt, including failed and retried ones. */
+  usageAllAttempts: TokenUsage;
+  injectionFlags: InjectionFlag[];
+  rawTriage: Triage;
+  localTriage: Triage;
+  reconciledTriage: Triage;
+  corrections: string[];
+  rejectedSignals: RejectedSignal[];
+  associations: AssociationRecord[];
+  graph2InputSha256: string;
+  graph2RawOpinion: ServOpinion;
+  gate: GateRecord;
+  decisionLadder: DecisionStep[];
 };
 
 export type GraphRunMeta = {

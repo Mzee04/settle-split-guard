@@ -17,20 +17,38 @@ export function ReviewResult({
   audit,
   previous,
   onChange,
+  outdated = false,
+  onReviewAgain,
 }: {
   audit: AuditRecord;
   previous: AuditRecord | null;
   onChange: (next: AuditRecord) => void;
+  /** The draft changed after this review. Approval no longer applies. */
+  outdated?: boolean;
+  onReviewAgain?: () => void;
 }) {
   const [name, setName] = useState("");
   const [reason, setReason] = useState("");
   const [overrideError, setOverrideError] = useState<string | null>(null);
-  const allowed = handoffAllowed(audit);
+  const allowed = handoffAllowed(audit) && !outdated;
   const tone = audit.finalVerdict === "SETTLE" ? "verdict-settle" : audit.finalVerdict === "WAIT" ? "verdict-wait" : "verdict-reject";
   const diff = previous && previous.id !== audit.id ? diffAudits(previous, audit) : null;
 
   return (
     <div id="verdict" className="grid gap-4">
+      {outdated ? (
+        <div className="rounded-2xl border border-[#8d2610] bg-[#fde8e1] px-4 py-3 text-sm leading-relaxed" role="alert">
+          <p className="display text-lg">This review is outdated</p>
+          <p className="mt-1">
+            The ledger, notes, payouts or payments changed after this verdict. Approval and the Settlemany handoff are off until you review the current draft.
+          </p>
+          {onReviewAgain ? (
+            <Button type="button" className="mt-2 h-11 rounded-full px-4" onClick={onReviewAgain}>
+              Review the current draft
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       <DemoBanner audit={audit} />
       <Card className={`border ${tone}`}>
         <CardHeader>
@@ -136,7 +154,9 @@ export function ReviewResult({
         </Card>
       ) : null}
 
-      {audit.finalVerdict === "WAIT" ? (
+      {audit.serv.graphTrace ? <GraphTraceCard audit={audit} /> : null}
+
+      {audit.finalVerdict === "WAIT" && !outdated ? (
         <Card>
           <CardHeader>
             <CardTitle className="display text-2xl">Human override</CardTitle>
@@ -186,6 +206,9 @@ export function ReviewResult({
           <p className="text-sm leading-relaxed text-[#3b3129]">
             Settlemany keeps the ledger in that browser. This link opens the group route. If that browser does not already have the group, recreate it there from the JSON you download here. The guard never asks for a key, never signs, and never broadcasts.
           </p>
+          <p className="text-sm leading-relaxed text-[#3b3129]">
+            This is a pre-settlement advisory guard, not a signing firewall. Settlemany does not read this verdict, so nothing stops someone from signing there without it. Treat a disabled button as “do not sign yet”.
+          </p>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
           {allowed ? (
@@ -228,6 +251,50 @@ export function ReviewResult({
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function GraphTraceCard({ audit }: { audit: AuditRecord }) {
+  const trace = audit.serv.graphTrace;
+  if (!trace) return null;
+  const tokens = trace.usageAllAttempts.totalTokens;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="display text-2xl">Graph execution trace</CardTitle>
+        <p className="text-sm leading-relaxed text-[#3b3129]">
+          Each stage and the evidence it used. Payload {trace.payloadVersion}, graph definition {trace.definitions.adjudication.definitionVersion}.{" "}
+          {trace.attempts.length} graph call{trace.attempts.length === 1 ? "" : "s"} in {Math.round(trace.elapsedMs / 100) / 10} s
+          {tokens != null ? `, ${tokens} tokens including any failed attempts` : ""}.
+        </p>
+      </CardHeader>
+      <CardContent>
+        <ol className="grid gap-3">
+          {trace.decisionLadder.map((step, index) => (
+            <li key={`${step.stage}-${index}`} className="rounded-xl border border-[#e4d5c4] bg-white px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="display text-lg text-[#d8431a]">{index + 1}</span>
+                <p className="font-medium">{step.stage}</p>
+                {step.verdict ? <Badge variant="outline">{step.verdict}</Badge> : null}
+                <span className="text-sm text-[#6d5e52]">{step.outcome}</span>
+              </div>
+              {step.evidence.length ? (
+                <ul className="mt-1 list-disc pl-5 text-sm leading-relaxed text-[#3b3129]">
+                  {step.evidence.slice(0, 8).map((line, i) => (
+                    <li key={i}>{showPerson(line, audit.legend)}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+        {trace.injectionFlags.length ? (
+          <p className="mt-3 rounded-xl bg-[#fff6db] px-3 py-2 text-sm">
+            Prompt-injection tripwire: {trace.injectionFlags.map((flag) => `${flag.field} (${flag.pattern})`).join(", ")}.
+          </p>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 

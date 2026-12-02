@@ -1,3 +1,5 @@
+import { GraphPipelineError } from "./graphs/errors";
+
 const DEMO = "Review again in demo mode if you want a verdict without calling SERV.";
 
 export type ServFailure = {
@@ -7,6 +9,18 @@ export type ServFailure = {
 
 /** Turn a live SERV failure into a short message. The raw provider body is not shown. */
 export function explainServFailure(error: unknown): ServFailure {
+  if (error instanceof GraphPipelineError) {
+    if (error.reason === "deadline") {
+      return { status: 504, message: `The two-graph review passed its time limit. Nothing was signed. ${DEMO}` };
+    }
+    if (error.reason === "schema") {
+      return { status: 502, message: `A SERV graph answered in the wrong shape, including after a retry. Nothing was signed. ${DEMO}` };
+    }
+    if (error.reason === "empty") {
+      return { status: 502, message: `SERV's answer was empty, including after a retry. Nothing was signed. ${DEMO}` };
+    }
+    return explainServFailure(error.cause);
+  }
   if (isTimeout(error)) {
     return { status: 504, message: `SERV took too long to answer. Nothing was signed. ${DEMO}` };
   }
