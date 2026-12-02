@@ -17,6 +17,12 @@ export function explainServFailure(error: unknown): ServFailure {
   if (status === 429) {
     return { status: 429, message: `SERV is limiting requests right now. Wait a moment. ${DEMO}` };
   }
+  if (status === 402 || (error instanceof Error && /insufficient credits/i.test(error.message))) {
+    return {
+      status: 402,
+      message: `SERV estimated this review would cost more than the remaining credits. Nothing was signed. ${DEMO}`,
+    };
+  }
   if (status !== null && status >= 500 && status <= 599) {
     return { status: 502, message: `SERV had a server error. Nothing was signed. ${DEMO}` };
   }

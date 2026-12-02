@@ -57,15 +57,13 @@ export function buildServPacket(input: ReviewInput, findings: Finding[]): { pack
     groupName: mask(normalized.group.name),
     people: normalized.group.members.map((member) => {
       const payout = normalized.receivers.find((receiver) => receiver.memberId === member.id)?.address;
-      const person: ServPacket["people"][number] = {
+      return {
         alias: aliasOf(member.id),
         balanceCents: balanceOf.get(member.id) ?? 0,
+        // OpenServ graph input schemas mark these required-nullable; omit them and the run 502s.
+        payoutAddress: normalized.includeAddresses && payout ? payout : null,
+        savedAddress: normalized.includeAddresses && member.address ? member.address : null,
       };
-      if (normalized.includeAddresses) {
-        if (payout) person.payoutAddress = payout;
-        if (member.address) person.savedAddress = member.address;
-      }
-      return person;
     }),
     expenses: normalized.group.expenses.map((expense) => {
       let shares: { memberId: string; cents: number }[] = [];
@@ -94,8 +92,8 @@ export function buildServPacket(input: ReviewInput, findings: Finding[]): { pack
       hard: finding.hard,
       title: mask(finding.title),
       detail: mask(finding.detail),
-      ...(finding.person ? { person: mask(finding.person) } : {}),
-      ...(finding.amountCents !== undefined ? { amountCents: finding.amountCents } : {}),
+      person: finding.person ? mask(finding.person) : null,
+      amountCents: finding.amountCents !== undefined ? finding.amountCents : null,
     })),
     notes: mask(normalized.notes),
     addressesIncluded: normalized.includeAddresses,
@@ -106,4 +104,27 @@ export function buildServPacket(input: ReviewInput, findings: Finding[]): { pack
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+
+/** Graph-bound JSON: every required-nullable field is present as a value or `null` (never omitted). */
+export function serializeGraphPacket(packet: ServPacket): ServPacket {
+  return {
+    ...packet,
+    people: packet.people.map((person) => ({
+      alias: person.alias,
+      balanceCents: person.balanceCents,
+      payoutAddress: person.payoutAddress ?? null,
+      savedAddress: person.savedAddress ?? null,
+    })),
+    localFindings: packet.localFindings.map((finding) => ({
+      id: finding.id,
+      severity: finding.severity,
+      hard: finding.hard,
+      title: finding.title,
+      detail: finding.detail,
+      person: finding.person ?? null,
+      amountCents: finding.amountCents ?? null,
+    })),
+  };
 }

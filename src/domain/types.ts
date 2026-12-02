@@ -125,8 +125,8 @@ export type ServPacket = {
   people: {
     alias: string;
     balanceCents: number;
-    payoutAddress?: string;
-    savedAddress?: string;
+    payoutAddress?: string | null;
+    savedAddress?: string | null;
   }[];
   expenses: {
     memo: string;
@@ -143,8 +143,8 @@ export type ServPacket = {
     hard: boolean;
     title: string;
     detail: string;
-    person?: string;
-    amountCents?: number;
+    person?: string | null;
+    amountCents?: number | null;
   }[];
   notes: string;
   addressesIncluded: boolean;

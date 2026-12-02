@@ -19,7 +19,7 @@ export function isGraphId(value: string | undefined | null): value is string {
  * Calls a SERV graph like a model: Responses API, `model` = graph id, the JSON input
  * in `instructions`. Graphs do not stream. The run is recorded step by step in the console.
  */
-export function servGraphRunner(apiKey: string, timeoutMs = 60_000): GraphRunner {
+export function servGraphRunner(apiKey: string, timeoutMs = 120_000): GraphRunner {
   const client = new OpenAI({ baseURL: SERV_BASE_URL, apiKey });
   return async (graphId, input) => {
     const { data, response } = await client.responses

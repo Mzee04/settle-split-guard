@@ -1,0 +1,206 @@
+{
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "packet": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "network": true,
+                "people": true,
+                "expenses": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "shares": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "person": {
+                                            "type": "string"
+                                        },
+                                        "amountCents": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "person",
+                                        "amountCents"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "shares"
+                        ]
+                    }
+                },
+                "transfers": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "from": {
+                                "type": "string"
+                            },
+                            "to": {
+                                "type": "string"
+                            },
+                            "amountCents": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "from",
+                            "to",
+                            "amountCents"
+                        ]
+                    }
+                },
+                "localFindings": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "id": {
+                                "type": "string"
+                            },
+                            "hard": {
+                                "type": "boolean"
+                            },
+                            "severity": {
+                                "type": "string"
+                            },
+                            "message": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "hard",
+                            "severity",
+                            "message"
+                        ]
+                    }
+                },
+                "notes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            },
+            "required": [
+                "network",
+                "people",
+                "expenses",
+                "transfers",
+                "localFindings",
+                "notes"
+            ]
+        },
+        "triage": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "packetValid": {
+                    "type": "boolean"
+                },
+                "validationErrors": true,
+                "hardFailureIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "warningIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "fairnessCandidates": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "person": {
+                                "type": "string"
+                            },
+                            "expenseId": {
+                                "type": "string"
+                            },
+                            "reason": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "person",
+                            "expenseId",
+                            "reason"
+                        ]
+                    }
+                },
+                "riskTier": {
+                    "type": "string"
+                },
+                "disputeSignals": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "quote": {
+                                "type": "string"
+                            },
+                            "person": {
+                                "type": "string"
+                            },
+                            "expenseId": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "quote",
+                            "person",
+                            "expenseId"
+                        ]
+                    }
+                },
+                "route": {
+                    "type": "string",
+                    "enum": [
+                        "REJECT_PATH",
+                        "FAST_PATH",
+                        "REVIEW_PATH"
+                    ]
+                }
+            },
+            "required": [
+                "packetValid",
+                "validationErrors",
+                "hardFailureIds",
+                "warningIds",
+                "fairnessCandidates",
+                "riskTier",
+                "disputeSignals",
+                "route"
+            ]
+        }
+    },
+    "required": [
+        "packet",
+        "triage"
+    ]
+}

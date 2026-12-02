@@ -15,3 +15,8 @@ services:
         value: "22"
       - key: SERV_API_KEY
         sync: false
+      # Optional. When both are set, live reviews use the two composed SERV graphs.
+      - key: SERV_GRAPH_TRIAGE_ID
+        sync: false
+      - key: SERV_GRAPH_ADJUDICATION_ID
+        sync: false

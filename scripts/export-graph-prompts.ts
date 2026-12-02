@@ -15,7 +15,7 @@ const header = (name: string, model: string) =>
 writeFileSync("graphs/1-intake-triage.prompt.md", header(TRIAGE_GRAPH_NAME, GRAPH_MODEL_PLAN.triage.agentModel) + TRIAGE_GRAPH_PROMPT + "\n");
 writeFileSync(
   "graphs/2-adjudication-audit.prompt.md",
-  header(ADJUDICATION_GRAPH_NAME, `${GRAPH_MODEL_PLAN.adjudication.agentModel} (set Steps 3 and 5 to ${GRAPH_MODEL_PLAN.adjudication.smallAgentModel})`) +
+  header(ADJUDICATION_GRAPH_NAME, GRAPH_MODEL_PLAN.adjudication.agentModel) +
     ADJUDICATION_GRAPH_PROMPT +
     "\n",
 );

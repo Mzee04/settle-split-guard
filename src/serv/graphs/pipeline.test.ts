@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runPolicy } from "../../domain/policy";
 import { CLEAN_REVIEW, LEAK_REVIEW, LISBON_REVIEW } from "../../domain/sample";
 import type { ReviewInput } from "../../domain/types";
-import { buildServPacket } from "../packet";
+import { buildServPacket, serializeGraphPacket } from "../packet";
 import { buildAudit } from "../review";
 import { SERV_BASE_URL } from "../prompt";
 import { isGraphId, type GraphRunner } from "./client";
@@ -116,15 +116,46 @@ describe("local triage (mirror of graph 1 script + decision steps)", () => {
   });
 });
 
+describe("graph packet serialization", () => {
+  it("emits explicit null for omitted payout, saved address, person, and amountCents", () => {
+    const { packet } = packetFor(LISBON_REVIEW);
+    expect(packet.people.every((person) => person.payoutAddress === null && person.savedAddress === null)).toBe(true);
+    const json = JSON.stringify(serializeGraphPacket(packet));
+    expect(json).toContain('"payoutAddress":null');
+    expect(json).toContain('"savedAddress":null');
+    expect(json).toContain('"person":null');
+    // open the payload and confirm no person object is missing the keys
+    const parsed = JSON.parse(json) as ReturnType<typeof serializeGraphPacket>;
+    for (const person of parsed.people) {
+      expect(Object.keys(person).sort()).toEqual(["alias", "balanceCents", "payoutAddress", "savedAddress"]);
+    }
+    for (const finding of parsed.localFindings) {
+      expect(finding).toHaveProperty("person");
+      expect(finding).toHaveProperty("amountCents");
+      expect(finding.person === null || typeof finding.person === "string").toBe(true);
+      expect(finding.amountCents === null || Number.isInteger(finding.amountCents)).toBe(true);
+    }
+  });
+
+  it("keeps real addresses when the review opts in", () => {
+    const shown = buildServPacket({ ...LISBON_REVIEW, includeAddresses: true }, []).packet;
+    const member3 = serializeGraphPacket(shown).people.find((person) => person.alias === "Member 3");
+    expect(member3?.payoutAddress).toBeTruthy();
+    expect(JSON.stringify(member3)).not.toContain('"payoutAddress":null');
+  });
+});
+
 describe("two-graph pipeline", () => {
   it("feeds graph 1's reconciled triage into graph 2 and records both runs", async () => {
     const { packet } = packetFor(LISBON_REVIEW);
     const { run, calls } = fakeRunner({ adjudication: () => verdict("WAIT") });
     const result = await requestShardedOpinion(packet, IDS, run, noSleep);
     expect(calls.map((c) => c.graphId)).toEqual([IDS.triage, IDS.adjudication]);
-    const second = calls[1]!.input as { packet: unknown; triage: { route: string } };
-    expect(second.packet).toEqual(packet);
+    const second = calls[1]!.input as { packet: { notes: unknown; expenses: { id: string }[] }; triage: { route: string } };
+    expect(Array.isArray(second.packet.notes)).toBe(true);
+    expect(second.packet.expenses.map((expense) => expense.id)).toEqual(["exp-0", "exp-1", "exp-2"]);
     expect(second.triage.route).toBe("REVIEW_PATH");
+    expect(JSON.stringify(second)).not.toContain("groupName");
     expect(result.opinion.verdict).toBe("WAIT");
     expect(result.graphs.map((g) => g.role)).toEqual(["triage", "adjudication"]);
     expect(result.usage?.totalTokens).toBe(430);

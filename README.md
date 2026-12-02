@@ -14,9 +14,9 @@ Expected live demo, once the Render blueprint is applied: [settle-split-guard.on
 ## Graph Sharding (SERV Hackathon 02 Expansion Round)
 
 Reviews can run through two composed SERV graphs — **intake + risk triage** feeding **adjudication + audit** — with
-script steps for the math and rules, Jev decision steps for routing, and right-sized agent steps
-(a larger model only for fairness/dispute ambiguity). Code floors the graph's triage and still keeps
-the more cautious verdict. See [GRAPH_SHARDING.md](GRAPH_SHARDING.md). Set `SERV_GRAPH_TRIAGE_ID` and
+script steps for the math and rules, Jev decision steps for routing, and agent steps for disputes, fairness,
+and the audit trail. Code floors the graph's triage, adapts the payload to Graph 2's input schema, and still
+keeps the more cautious verdict. See [GRAPH_SHARDING.md](GRAPH_SHARDING.md). Set `SERV_GRAPH_TRIAGE_ID` and
 `SERV_GRAPH_ADJUDICATION_ID` to enable it; otherwise the original single call is used.
 
 ## What it checks

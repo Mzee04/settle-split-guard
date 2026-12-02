@@ -33,8 +33,11 @@ for (const [name, input] of Object.entries(samples)) {
     });
     const ok = audit.finalVerdict === expected[name as keyof typeof expected];
     if (!ok) failed += 1;
-    console.log(`${ok ? "PASS" : "FAIL"} ${name}: graph=${result.opinion.verdict} policy=${policy.verdict} final=${audit.finalVerdict}`);
+    const tokens = result.usage?.totalTokens != null ? ` tokens=${result.usage.totalTokens}` : "";
+    console.log(`${ok ? "PASS" : "FAIL"} ${name}: graph=${result.opinion.verdict} policy=${policy.verdict} final=${audit.finalVerdict} confidence=${result.opinion.confidencePercent}%${tokens}`);
+    console.log(`   summary: ${result.opinion.summary}`);
     for (const g of result.graphs) console.log(`   ${g.role}: ${g.graphId} ${g.summary} ${g.durationMs}ms req=${g.requestId ?? "-"}`);
+    if (result.triageCorrections.length) console.log(`   triage corrections: ${result.triageCorrections.join("; ")}`);
   } catch (error) {
     failed += 1;
     console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`);

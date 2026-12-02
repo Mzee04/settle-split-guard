@@ -77,8 +77,8 @@ export const GRAPH_MODEL_PLAN = {
     why: "Dispute extraction is pattern-finding over short chat text; a nano model is enough.",
   },
   adjudication: {
-    agentModel: "gpt-5.4",
+    agentModel: "gpt-5.4-nano",
     smallAgentModel: "gpt-5.4-nano",
-    why: "Fairness/dispute adjudication needs deeper reasoning; destination copy and the audit QC are formatting.",
+    why: "The live Expansion Round graph uses nano on every agent step so the worst-case credit estimate stays runnable. A larger model can be used for the fairness/dispute step if the organization has enough credits.",
   },
 } as const;

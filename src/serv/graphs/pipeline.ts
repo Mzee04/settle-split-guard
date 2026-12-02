@@ -1,7 +1,9 @@
 import type { GraphRunMeta, ServPacket } from "../../domain/types";
+import { serializeGraphPacket } from "../packet";
 import { withServContentRetries, type LiveServResult } from "../client";
 import { parseServOpinion } from "../opinion";
 import type { GraphRunner } from "./client";
+import { serializeAdjudicationInput } from "./adjudicationPayload";
 import { localTriage, parseTriage, reconcileTriage, type Triage } from "./triage";
 
 export type GraphIds = { triage: string; adjudication: string };
@@ -21,13 +23,14 @@ export async function requestShardedOpinion(
   retry: Parameters<typeof withServContentRetries>[1] = undefined,
 ): Promise<ShardedResult> {
   const graphs: GraphRunMeta[] = [];
+  const graphPacket = serializeGraphPacket(packet);
 
   const startedTriage = Date.now();
   const triageCall = await withServContentRetries(async () => {
-    const call = await run(ids.triage, packet);
+    const call = await run(ids.triage, graphPacket);
     return { call, parsed: parseTriageRetryable(call.text) };
   }, retry);
-  const local = localTriage(packet);
+  const local = localTriage(graphPacket);
   const { triage, corrections } = reconcileTriage(triageCall.parsed, local);
   graphs.push({
     role: "triage",
@@ -40,7 +43,7 @@ export async function requestShardedOpinion(
 
   const startedAdj = Date.now();
   const adj = await withServContentRetries(async () => {
-    const call = await run(ids.adjudication, { packet, triage });
+    const call = await run(ids.adjudication, serializeAdjudicationInput(graphPacket, triage));
     return { call, opinion: parseServOpinion(call.text) };
   }, retry);
   graphs.push({
