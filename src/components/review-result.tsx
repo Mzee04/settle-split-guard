@@ -232,6 +232,24 @@ export function ReviewResult({
 }
 
 function DemoBanner({ audit }: { audit: AuditRecord }) {
+  if (audit.serv.mode === "live" && audit.serv.graphs?.length) {
+    return (
+      <div className="rounded-2xl border border-[#0f6e52] bg-[#e7f6ef] px-4 py-3 text-sm leading-relaxed">
+        <p>
+          Live SERV Graph Sharding. {audit.serv.graphs.length} composed graphs ran this review. Requested {audit.serv.requestedAt}.
+          {audit.serv.usage?.totalTokens != null ? ` Tokens ${audit.serv.usage.totalTokens}.` : ""} The API key stayed on the server.
+        </p>
+        <ol className="mt-2 list-decimal pl-5">
+          {audit.serv.graphs.map((graph) => (
+            <li key={graph.role} className="mono text-xs">
+              {graph.role === "triage" ? "Intake + risk triage" : "Adjudication + audit"} · {graph.graphId} · {graph.summary} · {graph.durationMs} ms
+              {graph.requestId ? ` · run ${graph.requestId}` : ""}
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
+  }
   if (audit.serv.mode === "live") {
     return (
       <p className="rounded-2xl border border-[#0f6e52] bg-[#e7f6ef] px-4 py-3 text-sm leading-relaxed">

@@ -10,6 +10,15 @@ Expected live demo, once the Render blueprint is applied: [settle-split-guard.on
 
 “The model decided” is not a settlement. The audit record stores the inputs hash, every check, both evaluators, and the final verdict, so a review can be replayed.
 
+
+## Graph Sharding (SERV Hackathon 02 Expansion Round)
+
+Reviews can run through two composed SERV graphs — **intake + risk triage** feeding **adjudication + audit** — with
+script steps for the math and rules, Jev decision steps for routing, and right-sized agent steps
+(a larger model only for fairness/dispute ambiguity). Code floors the graph's triage and still keeps
+the more cautious verdict. See [GRAPH_SHARDING.md](GRAPH_SHARDING.md). Set `SERV_GRAPH_TRIAGE_ID` and
+`SERV_GRAPH_ADJUDICATION_ID` to enable it; otherwise the original single call is used.
+
 ## What it checks
 
 1. **Math integrity (deterministic).** Expense shares are integer cents, using the same split and netting rules as Settlemany. Balances must sum to zero, every proposed payment must match what that person owes, and applying the payments must clear the group. A one-cent leak is a hard failure.

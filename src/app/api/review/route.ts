@@ -5,6 +5,9 @@ import { buildAudit, reviewDemo } from "@/serv/review";
 import { requestServOpinion } from "@/serv/client";
 import { parseReviewRequest } from "@/serv/parseRequest";
 import { SERV_BASE_URL, SERV_MODEL } from "@/serv/prompt";
+import { servGraphRunner } from "@/serv/graphs/client";
+import { graphIdsFromEnv } from "@/serv/graphs/config";
+import { requestShardedOpinion } from "@/serv/graphs/pipeline";
 
 export const runtime = "nodejs";
 
@@ -28,6 +31,25 @@ export async function POST(request: Request) {
   try {
     const policy = runPolicy(parsed.input);
     const { packet } = buildServPacket(parsed.input, policy.findings);
+    const graphIds = graphIdsFromEnv();
+    if (graphIds) {
+      // Graph Sharding: intake/triage graph → (code reconciles) → adjudication/audit graph.
+      const sharded = await requestShardedOpinion(packet, graphIds, servGraphRunner(key));
+      const audit = buildAudit(parsed.input, sharded.opinion, {
+        mode: "live",
+        model: sharded.model,
+        requestedAt,
+        completedAt: new Date().toISOString(),
+        responseId: sharded.responseId,
+        usage: sharded.usage,
+        shadowAgent: false,
+        promptGuard: false,
+        baseURL: SERV_BASE_URL,
+        graphs: sharded.graphs,
+        triageCorrections: sharded.triageCorrections,
+      });
+      return Response.json({ audit });
+    }
     const result = await requestServOpinion(packet, key);
     const completedAt = new Date().toISOString();
     const audit = buildAudit(parsed.input, result.opinion, {

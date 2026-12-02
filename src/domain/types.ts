@@ -98,6 +98,19 @@ export type ServCallMeta = {
   promptGuard: boolean;
   recordingId?: string;
   baseURL: string;
+  /** Present when the review ran through SERV Graph Sharding (two composed graphs). */
+  graphs?: GraphRunMeta[];
+  /** Places where local code floored a looser graph triage. */
+  triageCorrections?: string[];
+};
+
+export type GraphRunMeta = {
+  role: "triage" | "adjudication";
+  graphId: string;
+  responseId: string | null;
+  requestId: string | null;
+  durationMs: number;
+  summary: string;
 };
 
 export type Pseudonym = {

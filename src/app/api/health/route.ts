@@ -1,4 +1,5 @@
 import { SERV_MODEL } from "@/serv/prompt";
+import { graphIdsFromEnv } from "@/serv/graphs/config";
 
 export const runtime = "nodejs";
 
@@ -9,6 +10,7 @@ export function GET() {
     ok: true,
     servConfigured,
     model: SERV_MODEL,
+    graphSharding: graphIdsFromEnv() !== null,
     demo: !servConfigured,
   });
 }
