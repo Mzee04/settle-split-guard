@@ -75,9 +75,14 @@ export async function requestShardedOpinion(
     const roleStarted = Date.now();
     let last: unknown = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      if (outer.aborted) throw fail(outer.reason ?? last);
+      const budget = remaining();
+      if (outer.aborted || budget <= 0) throw fail(outer.reason ?? last);
       const t0 = Date.now();
-      const signal = AbortSignal.any([outer, AbortSignal.timeout(Math.max(1, Math.min(perCall, remaining())))]);
+      // When the leftover pipeline budget is tighter than the per-call cap, rely on
+      // the deadline controller already attached to `outer`. A second
+      // AbortSignal.timeout(budget) races that timer and can classify a deadline
+      // abort as a provider failure.
+      const signal = budget <= perCall ? outer : AbortSignal.any([outer, AbortSignal.timeout(perCall)]);
       let result: GraphCall | null = null;
       try {
         result = await run(graphId, input, { signal });
@@ -99,7 +104,7 @@ export async function requestShardedOpinion(
   function fail(error: unknown): GraphPipelineError {
     if (error instanceof GraphPipelineError) return error;
     const usage = sumUsage(attempts.map((item) => item.usage));
-    if (deadline.signal.aborted) {
+    if (deadline.signal.aborted || remaining() <= 0) {
       return new GraphPipelineError(`The two-graph review passed its ${Math.round(deadlineMs / 1000)} s deadline.`, "deadline", [...attempts], usage, error);
     }
     if (error instanceof GraphSchemaError) return new GraphPipelineError(error.message, "schema", [...attempts], usage, error);
